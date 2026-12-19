@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Учёт расходов</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #f4f1ec;
+      color: #1f1d1a;
+      margin: 0;
+      padding: 24px 16px 48px;
+    }
+    .app { max-width: 520px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+      margin-bottom: 16px;
+    }
+    .total { background: #1f1d1a; color: #fff; }
+    .total-label { color: #b9b3a9; font-size: 14px; }
+    .total-value { font-size: 44px; font-weight: 700; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+    .other-currencies { color: #e0b48f; font-size: 14px; margin-bottom: 8px; }
+    .other-currencies:empty { display: none; }
+    .by-category { list-style: none; padding: 0; margin: 0; }
+    .by-category li {
+      display: flex; justify-content: space-between;
+      padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, 0.12); font-size: 15px;
+    }
+    form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    form .wide { grid-column: 1 / -1; }
+    input, select {
+      width: 100%; padding: 12px; font-size: 16px;
+      border: 1px solid #ddd7ce; border-radius: 10px; background: #fff; color: inherit;
+    }
+    input:focus, select:focus { outline: 2px solid #c8763a; border-color: transparent; }
+    button {
+      grid-column: 1 / -1; padding: 14px; font-size: 16px; font-weight: 600;
+      border: none; border-radius: 10px; background: #c8763a; color: #fff; cursor: pointer;
+    }
+    button:active { transform: translateY(1px); }
+    #list { list-style: none; padding: 0; margin: 0; }
+    #list li {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 12px 14px; margin-bottom: 8px; border: none;
+      background: #faf7f3; border-radius: 12px; border-left: 4px solid #c8763a;
+    }
+    #list li:last-child { border-bottom: none; }
+    #list strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .comment { color: #555; font-size: 15px; }
+    .tag {
+      display: inline-block; font-size: 12px; background: #f4ebe2; color: #8a4f22;
+      border-radius: 10px; padding: 2px 8px; margin-right: 6px;
+    }
+    .empty { color: #999; justify-content: center !important; }
+    .right { display: flex; align-items: center; gap: 8px; }
+    button.delete {
+      grid-column: auto; min-width: 44px; min-height: 44px; padding: 0; font-size: 14px; font-weight: 400;
+      background: transparent; color: #a39a8e; border-radius: 8px;
+    }
+    button.delete:hover { background: #f4ebe2; color: #b3261e; }
+    @media (max-width: 400px) {
+      form { grid-template-columns: 1fr; }
+      .total-value { font-size: 36px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Учёт расходов</h1>
+
+    <div class="card total">
+      <div class="total-label">Итог за <span id="month-name"></span></div>
+      <div class="total-value"><span id="total">0</span> сом</div>
+      <div id="other-currencies" class="other-currencies"></div>
+      <ul id="by-category" class="by-category"></ul>
+    </div>
+
+    <div class="card">
+      <form id="form">
+        <input id="amount" type="text" inputmode="decimal" placeholder="Сумма" required>
+        <select id="currency">
+          <option value="сом">сом</option>
+          <option value="руб">руб</option>
+          <option value="$">$</option>
+          <option value="€">€</option>
+        </select>
+        <input id="comment" class="wide" type="text" placeholder="Комментарий">
+        <input id="date" type="date" required>
+        <select id="category">
+          <option value="еда">Еда</option>
+          <option value="транспорт">Транспорт</option>
+          <option value="дом">Дом</option>
+          <option value="связь">Связь</option>
+          <option value="другое">Другое</option>
+        </select>
+        <button type="submit">Добавить</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <ul id="list"></ul>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'expenses';
+
+    function loadExpenses() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch (err) {
+        return [];
+      }
+    }
+
+    function saveExpenses() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+    }
+
+    const expenses = loadExpenses();
+
+    const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
+      'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+
+    function todayStr() {
+      const d = new Date();
+      const pad = function (n) { return String(n).padStart(2, '0'); };
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    }
+
+    // Дата хранится как «ГГГГ-ММ-ДД». У самых старых записей могла остаться полная ISO-строка — берём первые 10 символов.
+    function dateKey(exp) {
+      return exp.date ? exp.date.slice(0, 10) : todayStr();
+    }
+
+    function formatDate(key) {
+      const parts = key.split('-');
+      return parts[2] + '.' + parts[1] + '.' + parts[0];
+    }
+
+    function isCurrentMonth(exp) {
+      return dateKey(exp).slice(0, 7) === todayStr().slice(0, 7);
+    }
+
+    // Сумму могут ввести как «1 200» или «150,50» — приводим к числу.
+    function parseAmount(value) {
+      const cleaned = String(value).replace(/\s/g, '').replace(',', '.');
+      const num = parseFloat(cleaned);
+      return isNaN(num) ? 0 : num;
+    }
+
+    // 1200 → «1 200», 150.5 → «150,50»
+    function formatMoney(n) {
+      return n.toLocaleString('ru-RU', {
+        minimumFractionDigits: n % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function round2(n) {
+      return Math.round(n * 100) / 100;
+    }
+
+    function currencyOf(exp) {
+      return exp.currency || 'сом';
+    }
+
+    // Итог и категории считаются только в сомах: разные валюты складывать нельзя.
+    function isSomThisMonth(exp) {
+      return isCurrentMonth(exp) && currencyOf(exp) === 'сом';
+    }
+
+    function renderTotal() {
+      const total = round2(expenses
+        .filter(isSomThisMonth)
+        .reduce(function (sum, exp) { return sum + parseAmount(exp.amount); }, 0));
+      document.getElementById('total').textContent = formatMoney(total);
+      document.getElementById('month-name').textContent = MONTHS[new Date().getMonth()];
+      renderOtherCurrencies();
+      renderByCategory();
+    }
+
+    // Расходы в других валютах — отдельной строкой под итогом, по каждой валюте своя сумма.
+    function renderOtherCurrencies() {
+      const sums = {};
+      expenses.filter(isCurrentMonth).forEach(function (exp) {
+        const cur = currencyOf(exp);
+        if (cur === 'сом') return;
+        sums[cur] = round2((sums[cur] || 0) + parseAmount(exp.amount));
+      });
+      const parts = Object.keys(sums).map(function (cur) {
+        return formatMoney(sums[cur]) + ' ' + cur;
+      });
+      const el = document.getElementById('other-currencies');
+      el.textContent = parts.length ? 'Ещё в других валютах: ' + parts.join(', ') : '';
+    }
+
+    const CATEGORIES = ['еда', 'транспорт', 'дом', 'связь', 'другое'];
+
+    function renderByCategory() {
+      const sums = {};
+      CATEGORIES.forEach(function (c) { sums[c] = 0; });
+      expenses.filter(isSomThisMonth).forEach(function (exp) {
+        const cat = exp.category || 'другое';
+        sums[cat] = round2((sums[cat] || 0) + parseAmount(exp.amount));
+      });
+      const ul = document.getElementById('by-category');
+      ul.innerHTML = '';
+      CATEGORIES.forEach(function (cat) {
+        if (sums[cat] === 0) return;
+        const li = document.createElement('li');
+        const name = document.createElement('span');
+        name.textContent = cat[0].toUpperCase() + cat.slice(1);
+        const value = document.createElement('span');
+        value.textContent = formatMoney(sums[cat]) + ' сом';
+        li.append(name, value);
+        ul.appendChild(li);
+      });
+    }
+
+    function render() {
+      renderTotal();
+      const list = document.getElementById('list');
+      list.innerHTML = '';
+      if (expenses.length === 0) {
+        list.innerHTML = '<li class="empty">Пока нет расходов</li>';
+        return;
+      }
+      expenses.forEach(function (exp, index) {
+        const li = document.createElement('li');
+        const comment = document.createElement('span');
+        comment.className = 'comment';
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = exp.category || 'другое';
+        comment.append(tag, formatDate(dateKey(exp)) + ' · ' + (exp.comment || '—'));
+        const amount = document.createElement('strong');
+        amount.textContent = exp.amount + ' ' + (exp.currency || 'сом');
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'delete';
+        del.textContent = '✕';
+        del.title = 'Удалить';
+        del.setAttribute('aria-label', 'Удалить расход');
+        del.addEventListener('click', function () {
+          const what = exp.amount + ' ' + currencyOf(exp) + ' · ' + (exp.category || 'другое') +
+            ' · ' + (exp.comment || 'без комментария');
+          if (!confirm('Удалить расход?\n' + what)) return;
+          expenses.splice(index, 1);
+          saveExpenses();
+          render();
+        });
+        const right = document.createElement('span');
+        right.className = 'right';
+        right.append(amount, del);
+        li.append(comment, right);
+        list.appendChild(li);
+      });
+    }
+
+    document.getElementById('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const amountInput = document.getElementById('amount');
+      const commentInput = document.getElementById('comment');
+      const dateInput = document.getElementById('date');
+      const cleaned = amountInput.value.replace(/\s/g, '').replace(',', '.');
+      if (!/^\d+(\.\d{1,2})?$/.test(cleaned) || parseFloat(cleaned) <= 0) {
+        alert('Введите сумму числом, например 1 200 или 150,50');
+        amountInput.focus();
+        return;
+      }
+      expenses.unshift({
+        amount: amountInput.value,
+        comment: commentInput.value.trim(),
+        date: dateInput.value || todayStr(),
+        category: document.getElementById('category').value,
+        currency: document.getElementById('currency').value
+      });
+      amountInput.value = '';
+      commentInput.value = '';
+      dateInput.value = todayStr();
+      saveExpenses();
+      render();
+    });
+
+    document.getElementById('date').value = todayStr();
+    render();
+  </script>
+</body>
+</html>
