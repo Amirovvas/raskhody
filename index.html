@@ -71,7 +71,7 @@
 </head>
 <body>
   <div class="app">
-    <h1>Учёт расходов</h1>
+    <h1>💸 Мои денежки</h1>
 
     <div class="card total">
       <div class="total-label">Итог за <span id="month-name"></span></div>
@@ -178,7 +178,7 @@
     function renderTotal() {
       const total = round2(expenses
         .filter(isSomThisMonth)
-        .reduce(function (sum, exp) { return sum + parseAmount(exp.amount); }, 0));
+        .reduce(function (sum, exp) { return sum - parseAmount(exp.amount); }, 0));
       document.getElementById('total').textContent = formatMoney(total);
       document.getElementById('month-name').textContent = MONTHS[new Date().getMonth()];
       renderOtherCurrencies();
